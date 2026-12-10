@@ -195,6 +195,50 @@ fetch_busco () {
     say "  and see docs/overview.md first: on a closed genome, --sigma 1.0 is the better answer"
 }
 
+# Reject anything that is not a genuine, intact hmmbuild profile before it is
+# renamed and merged into the KOfam directory. Three layers, each catching
+# something the others miss:
+#  - NAME/'//' counts must match: a file is one or more concatenated records,
+#    and hmmstat/hmmconvert both exit 0 and silently print nothing for a
+#    truncated trailing record rather than erroring on it, so a plain
+#    "did the parser accept it" check would miss exactly that case.
+#  - required header fields (LENG, ALPH, STATS LOCAL) by name: ALPH must be
+#    amino, since KOfam profiles are protein and a DNA/RNA profile cannot
+#    search alongside them; STATS LOCAL is hmmbuild's own calibration output,
+#    so its presence is itself evidence the file really came from hmmbuild.
+#  - hmmstat actually parsing every record: this is the real HMMER parser, so
+#    it catches a malformed body (wrong column count, corrupt match-state
+#    rows) that looks fine by the structural checks above.
+validate_hmm_file () {
+    local f="$1"
+    head -1 "${f}" | grep -q '^HMMER3/' \
+        || die "${f} does not look like an HMMER3 profile (no HMMER3/ header on line 1)"
+
+    local name_count term_count
+    name_count=$(grep -c '^NAME' "${f}")
+    term_count=$(grep -c '^//$' "${f}")
+    [ "${name_count}" -gt 0 ] || die "${f}: no NAME field found -- not an HMM file"
+    [ "${name_count}" -eq "${term_count}" ] \
+        || die "${f}: ${name_count} profile(s) but ${term_count} '//' terminator(s) -- truncated file?"
+
+    local leng_count alph_count stats_count bad_alph
+    leng_count=$(grep -c '^LENG' "${f}")
+    alph_count=$(grep -c '^ALPH' "${f}")
+    stats_count=$(grep -c '^STATS LOCAL MSV' "${f}")
+    [ "${leng_count}" -eq "${name_count}" ] || die "${f}: missing LENG header field on one or more profiles"
+    [ "${alph_count}" -eq "${name_count}" ] || die "${f}: missing ALPH header field on one or more profiles"
+    [ "${stats_count}" -eq "${name_count}" ] \
+        || die "${f}: missing STATS LOCAL calibration line(s) -- not a real hmmbuild profile"
+
+    bad_alph=$(grep '^ALPH' "${f}" | awk '{print tolower($2)}' | grep -v '^amino$' | head -1)
+    [ -z "${bad_alph}" ] || die "${f}: ALPH is '${bad_alph}', not 'amino' -- KOfam profiles are protein; a DNA/RNA profile cannot search alongside them"
+
+    local hmmstat_rows
+    hmmstat_rows=$(hmmstat "${f}" 2>/dev/null | grep -vc '^#')
+    [ "${hmmstat_rows}" -eq "${name_count}" ] \
+        || die "${f}: hmmstat parsed ${hmmstat_rows} of ${name_count} profile(s) -- malformed or corrupt body"
+}
+
 # Add a custom HMM profile (or a directory of them) to an already-fetched KOfam
 # directory. hmmsearch's domtblout reports a profile's own internal NAME line as
 # the query name, not its filename, so a custom profile has to be renamed on both
@@ -205,6 +249,7 @@ fetch_busco () {
 fetch_extra_hmm () {
     local src="$1" dir="$2"
     [ -d "${dir}" ] || die "--add_hmms_to_kofamdb: ${dir} does not exist yet -- fetch KOfam into it first with --kofam"
+    command -v hmmstat >/dev/null || die "--add_hmms_to_kofamdb: hmmstat not found -- install HMMER (the same suite --kofam's profiles are searched with) before adding a custom profile"
 
     local files=()
     if [ -d "${src}" ]; then
@@ -216,6 +261,13 @@ fetch_extra_hmm () {
     else
         die "--add_hmms_to_kofamdb: ${src} is neither a file nor a directory"
     fi
+
+    # Every file is validated before any of them are renamed into the shared
+    # KOfam directory, so one bad file later in the list can never leave an
+    # orphan K99nnn.hmm behind from the good files processed before it.
+    for f in "${files[@]}"; do
+        validate_hmm_file "${f}"
+    done
 
     local mapping="${dir}/EXTRA_HMMS.tsv"
     [ -f "${mapping}" ] || printf 'synthetic_id\toriginal_name\toriginal_source\tdate_added\n' > "${mapping}"
@@ -232,9 +284,6 @@ fetch_extra_hmm () {
     fi
 
     for f in "${files[@]}"; do
-        head -1 "${f}" | grep -q '^HMMER3/' \
-            || die "${f} does not look like an HMMER3 profile (no HMMER3/ header on line 1)"
-
         local orig_name
         orig_name=$(grep -m1 '^NAME' "${f}" | awk '{print $2}')
         [ -n "${orig_name}" ] || orig_name=$(basename "${f}" .hmm)

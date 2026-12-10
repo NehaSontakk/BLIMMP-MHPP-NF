@@ -31,6 +31,14 @@ RESERVED_START = 99002  # see module docstring
 
 NAME_RE = re.compile(r'^NAME\s+(\S+)', re.MULTILINE)
 
+# Header fields a real hmmbuild profile always has. STATS LOCAL is hmmbuild's
+# own calibration output (three lines: MSV, VITERBI, FORWARD) -- not something
+# a hand-edited or partially-written file is likely to carry correctly, so its
+# presence is as much a "this really came out of hmmbuild" signature as it is
+# a required field hmmsearch needs.
+REQUIRED_FIELDS = ('NAME', 'LENG', 'ALPH')
+STATS_RE = re.compile(r'^STATS LOCAL (MSV|VITERBI|FORWARD)\b', re.MULTILINE)
+
 
 def iter_hmm_records(text):
     """Yield each profile's raw text from a file that may hold one or many,
@@ -44,6 +52,40 @@ def iter_hmm_records(text):
             record_lines = []
     if any(l.strip() for l in record_lines):
         raise ValueError("file does not end on a '//' terminator -- truncated or not an HMM file?")
+
+
+def validate_record(record, source):
+    """Reject anything that isn't a genuine, intact hmmbuild profile, before
+    it gets renamed and merged in alongside the real KOfam profiles.
+
+    This container has no HMMER tools to shell out to (see main.nf's
+    STAGE_EXTRA_HMMS, container 'python:3.11'), so validation is pure-Python
+    structural checking rather than a real hmmstat/hmmconvert parse -- but
+    note those tools are themselves lenient about the failure mode that
+    matters most here: both hmmstat and hmmconvert exit 0 and silently
+    print nothing for a truncated trailing record rather than erroring, so
+    even a "real parser" check would still need this same '//' -terminator
+    verification to catch that case. fetch_reference_data.sh's
+    --add_hmms_to_kofamdb path runs on the user's own host rather than in a
+    container, so it additionally shells out to hmmstat as a second,
+    stronger layer.
+    """
+    if not record.lstrip().startswith('HMMER3/'):
+        raise ValueError(f"{source}: not an HMMER3 profile (missing HMMER3/ header)")
+    if not record.rstrip().endswith('//'):
+        raise ValueError(f"{source}: record has no '//' terminator -- truncated file?")
+
+    header = record.split('\nHMM', 1)[0]
+    for field in REQUIRED_FIELDS:
+        if not re.search(rf'^{field}\s+\S', header, re.MULTILINE):
+            raise ValueError(f"{source}: missing required '{field}' header field -- not a real hmmbuild profile")
+
+    alph = re.search(r'^ALPH\s+(\S+)', header, re.MULTILINE).group(1).lower()
+    if alph != 'amino':
+        raise ValueError(f"{source}: ALPH is '{alph}', not 'amino' -- KOfam profiles are protein; a DNA/RNA profile cannot search alongside them")
+
+    if not STATS_RE.search(header):
+        raise ValueError(f"{source}: missing STATS LOCAL calibration line(s) -- not a real hmmbuild profile")
 
 
 def existing_synthetic_ids(base_hmms):
@@ -91,16 +133,28 @@ def main():
     else:
         sys.exit(f"error: {args.extra_hmms} is neither a file nor a directory")
 
+    # Every source is validated before anything is written, so a bad file
+    # later in the list can never leave a partial extra_hmms_chunk.hmm behind.
+    records_by_src = {}
+    for src in sources:
+        with open(src) as fh:
+            text = fh.read()
+        if not text.lstrip().startswith('HMMER3/'):
+            sys.exit(f"error: {src} does not look like an HMMER3 profile (no HMMER3/ header)")
+        try:
+            records = list(iter_hmm_records(text))
+            for record in records:
+                validate_record(record, src)
+        except ValueError as e:
+            sys.exit(f"error: {e}")
+        records_by_src[src] = records
+
     used = existing_synthetic_ids(args.base_hmms)
     mapping = []
 
     with open(args.out_hmm, 'w') as out:
-        for src in sources:
-            with open(src) as fh:
-                text = fh.read()
-            if not text.lstrip().startswith('HMMER3/'):
-                sys.exit(f"error: {src} does not look like an HMMER3 profile (no HMMER3/ header)")
-            for record in iter_hmm_records(text):
+        for src, records in records_by_src.items():
+            for record in records:
                 m = NAME_RE.search(record)
                 original_name = m.group(1) if m else os.path.splitext(os.path.basename(src))[0]
                 synthetic_id = next_free_id(used)

@@ -39,6 +39,27 @@ jobs:
       - name: Internal links resolve
         run: .github/scripts/check_links.py
 
+  # Seconds, no containers (HMMER installs from apt in well under a minute).
+  # Covers --add_hmms / --add_hmms_to_kofamdb: a custom profile has to be
+  # rejected before it is merged in or renamed into the shared KOfam
+  # directory if it is truncated, not an HMM at all, or the wrong alphabet --
+  # none of which a full pipeline run with a bundled, already-valid profile
+  # would ever exercise.
+  add_hmms:
+    name: add_hmms validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install HMMER
+        run: sudo apt-get update && sudo apt-get install -y hmmer
+
+      - name: stage_extra_hmms.py (STAGE_EXTRA_HMMS, the --add_hmms path)
+        run: python3 bin/test_stage_extra_hmms.py -v
+
+      - name: fetch_reference_data.sh --add_hmms_to_kofamdb / --restore-names
+        run: ./test_fetch_reference_data.sh
+
   docker:
     name: Nextflow ${{ matrix.nextflow }}
     runs-on: ubuntu-latest
