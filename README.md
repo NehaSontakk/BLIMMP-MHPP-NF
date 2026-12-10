@@ -260,14 +260,14 @@ nextflow run main.nf --genomes ... --hmms ... -profile laptop,docker -c local_mo
 Two ways to search a custom profile — your own, not from KOfam — alongside the regular KOfam
 profiles, for two different needs.
 
-**`--extra_hmms <file-or-dir>`, for one run.** The lightweight option: point it at a single
+**`--add_hmms <file-or-dir>`, for one run.** The lightweight option: point it at a single
 `.hmm` file or a directory of them, alongside your usual `--hmms`:
 
 ```bash
 nextflow run main.nf \
     --genomes <path to your genome files> \
     --hmms <path to your KOfam profiles> \
-    --extra_hmms <path to your custom .hmm file or directory> \
+    --add_hmms <path to your custom .hmm file or directory> \
     --busco_lineage bacteria_odb12 \
     -profile <profile from the table above>
 ```
@@ -280,16 +280,16 @@ finishes, its *original* name is automatically put back in every result file (`.
 Does nothing with `-entry blimmp_only`, which starts from finished HMMER tables and never
 searches anything.
 
-**`fetch_reference_data.sh --extra-hmm`, to add it permanently to a shared KOfam directory**
+**`fetch_reference_data.sh --add_hmms_to_kofamdb`, to add it permanently to a shared KOfam directory**
 instead — e.g. for a whole lab or cluster to reuse, the same way `assets/K99001.hmm` is added in
 [Testing the MHPP module specifically](#testing-the-mhpp-module-specifically) above:
 
 ```bash
-./fetch_reference_data.sh --extra-hmm <path to your custom .hmm file or directory> <your --hmms path>
+./fetch_reference_data.sh --add_hmms_to_kofamdb <path to your custom .hmm file or directory> <your --hmms path>
 ```
 
 This writes straight into that KOfam directory (same renaming scheme, same reserved id block),
-so every future run that points `--hmms` there automatically includes it — no `--extra_hmms` flag
+so every future run that points `--hmms` there automatically includes it — no `--add_hmms` flag
 needed on those runs at all. Afterward, recover the original name(s) in a finished run's results
 with:
 

@@ -241,7 +241,7 @@ process GROUP_HMMS {
  * KEGG numbering has not reached, so a custom profile can never collide with a
  * real one. See bin/stage_extra_hmms.py for the renaming itself.
  *
- * extra_hmms is staged normally: it is expected to be small (one profile, or a
+ * add_hmms is staged normally: it is expected to be small (one profile, or a
  * handful), unlike --hmms, which GROUP_HMMS deliberately receives as a raw path
  * string to avoid staging a KOfam-sized directory. base_hmms stays a raw string
  * for the same reason -- it is only scanned for ids already in use, never
@@ -1500,8 +1500,8 @@ workflow {
     // renamed to fit the KNNNNN scheme the rest of the pipeline expects -- see
     // STAGE_EXTRA_HMMS above. --hmms is only scanned for ids already in use,
     // never copied or modified.
-    if (params.extra_hmms) {
-        STAGE_EXTRA_HMMS(Channel.fromPath(params.extra_hmms, checkIfExists: true), params.hmms)
+    if (params.add_hmms) {
+        STAGE_EXTRA_HMMS(Channel.fromPath(params.add_hmms, checkIfExists: true), params.hmms)
         hmm_chunks = hmm_chunks.mix(STAGE_EXTRA_HMMS.out.hmm)
     }
 
@@ -1572,7 +1572,7 @@ workflow {
         log.warn "BLIMMP will not run: no completeness estimate. Add --busco_lineage to measure it, or --sigma to state it. Continuing with HMMER annotation only."
     }
 
-    // Puts --extra_hmms' original name(s) back in place of the synthetic KNNNNN
+    // Puts --add_hmms' original name(s) back in place of the synthetic KNNNNN
     // id STAGE_EXTRA_HMMS gave them, across every result file this run
     // publishes -- fully automatic, so there is nothing to remember to run
     // afterward.
@@ -1587,10 +1587,10 @@ workflow {
     // inside it: onComplete fires asynchronously after the enclosing workflow
     // closure has already returned, and params resolves to null by then if
     // read live rather than captured.
-    def extra_hmms_requested = params.extra_hmms
+    def add_hmms_requested = params.add_hmms
     def outdir_path = params.outdir
     workflow.onComplete {
-        if (!extra_hmms_requested) return
+        if (!add_hmms_requested) return
 
         def mapping = file("${outdir_path}/extra_hmms_mapping.tsv")
         if (!mapping.exists()) return   // run failed before STAGE_EXTRA_HMMS published it
@@ -1618,7 +1618,7 @@ workflow {
                 changed = changed + 1
             }
         }
-        log.info "extra_hmms: restored ${pairs.size()} custom name(s) across ${changed} of ${targets.size()} result file(s) in ${outdir_path}"
+        log.info "add_hmms: restored ${pairs.size()} custom name(s) across ${changed} of ${targets.size()} result file(s) in ${outdir_path}"
     }
 }
 
@@ -1646,7 +1646,7 @@ workflow blimmp_only {
 
     // Nothing else in the pipeline runs here, so flags belonging to the search
     // are refused rather than accepted and ignored.
-    ['genomes', 'proteins', 'hmms', 'extra_hmms', 'busco_lineage', 'input'].each { name ->
+    ['genomes', 'proteins', 'hmms', 'add_hmms', 'busco_lineage', 'input'].each { name ->
         if (params[name])
             error """--${name} does nothing with -entry blimmp_only.
              |  This entry point starts from finished HMMER tables. Drop the flag, or

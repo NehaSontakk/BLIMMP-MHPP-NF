@@ -42,7 +42,7 @@
                     "description": "A single concatenated .hmm file such as KOfam profiles.hmm, or a directory of individual .hmm files.",
                     "help_text": "Required for every run except -entry blimmp_only, which starts from finished HMMER tables."
                 },
-                "extra_hmms": {
+                "add_hmms": {
                     "type": "string",
                     "format": "path",
                     "fa_icon": "fas fa-plus",

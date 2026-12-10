@@ -5,7 +5,7 @@
 #   ./fetch_reference_data.sh --kofam /path/to/kofam
 #   ./fetch_reference_data.sh --genomes /path/to/genomes
 #   ./fetch_reference_data.sh --busco prochlorococcus_odb12 /path/to/busco_downloads
-#   ./fetch_reference_data.sh --extra-hmm /path/to/your.hmm /path/to/kofam
+#   ./fetch_reference_data.sh --add_hmms_to_kofamdb /path/to/your.hmm /path/to/kofam
 #   ./fetch_reference_data.sh --restore-names /path/to/results /path/to/kofam
 #
 # Any combination, in one call or several. Each part checks for what it would
@@ -15,13 +15,13 @@
 # KOfam comes from a pinned monthly snapshot. KOFAM_RELEASE=current takes the
 # newest instead; see the note above that variable for what that costs.
 #
-# --extra-hmm adds a custom profile (or a directory of them) to an already-fetched
+# --add_hmms_to_kofamdb adds a custom profile (or a directory of them) to an already-fetched
 # KOfam directory, renamed into the same KNNNNN.hmm scheme the real profiles use --
 # a reserved block (K99002 and up; K99001 is this project's own MHPP addition) so
 # it can never collide with a real KEGG KO. --restore-names reverses that after a
 # run: it rewrites a results directory's output files, substituting each custom
 # profile's original name back in place of the KO id it was given, using the
-# mapping --extra-hmm recorded in the same KOfam directory.
+# mapping --add_hmms_to_kofamdb recorded in the same KOfam directory.
 #
 # Nothing here is transferred from a person. All of it is public and versioned
 # upstream, which is what makes a port reproducible: the next cluster runs the
@@ -75,7 +75,7 @@ usage () {
     exit "${1:-0}"
 }
 
-# Custom KO ids added by --extra-hmm live in this reserved block. KEGG's own
+# Custom KO ids added by --add_hmms_to_kofamdb live in this reserved block. KEGG's own
 # numbering has not reached it (KOs currently run up to roughly K2xxxx-K3xxxx),
 # and K99001 is already spoken for by this project's own MHPP addition
 # (assets/K99001.hmm in the pipeline repo). The search for a free slot always
@@ -204,17 +204,17 @@ fetch_busco () {
 # as if it were a real KO, and --restore-names below undoes it afterward.
 fetch_extra_hmm () {
     local src="$1" dir="$2"
-    [ -d "${dir}" ] || die "--extra-hmm: ${dir} does not exist yet -- fetch KOfam into it first with --kofam"
+    [ -d "${dir}" ] || die "--add_hmms_to_kofamdb: ${dir} does not exist yet -- fetch KOfam into it first with --kofam"
 
     local files=()
     if [ -d "${src}" ]; then
         while IFS= read -r -d '' f; do files+=("${f}"); done \
             < <(find "${src}" -maxdepth 1 -name '*.hmm' -print0)
-        [ "${#files[@]}" -gt 0 ] || die "--extra-hmm: no .hmm files found in ${src}"
+        [ "${#files[@]}" -gt 0 ] || die "--add_hmms_to_kofamdb: no .hmm files found in ${src}"
     elif [ -f "${src}" ]; then
         files=("${src}")
     else
-        die "--extra-hmm: ${src} is neither a file nor a directory"
+        die "--add_hmms_to_kofamdb: ${src} is neither a file nor a directory"
     fi
 
     local mapping="${dir}/EXTRA_HMMS.tsv"
@@ -248,24 +248,24 @@ fetch_extra_hmm () {
 
         printf '%s\t%s\t%s\t%s\n' "${synthetic_id}" "${orig_name}" \
             "$(cd "$(dirname "${f}")" && pwd)/$(basename "${f}")" "$(date +%F)" >> "${mapping}"
-        say "extra-hmm: added '${orig_name}' as ${synthetic_id} -> ${target}"
+        say "add_hmms_to_kofamdb: added '${orig_name}' as ${synthetic_id} -> ${target}"
         next=$((next + 1))
     done
 
-    say "extra-hmm: mapping recorded in ${mapping}"
+    say "add_hmms_to_kofamdb: mapping recorded in ${mapping}"
     say "  after a run, recover the original name(s) in your results with:"
     say "    ./fetch_reference_data.sh --restore-names /path/to/results ${dir}"
 }
 
-# Reverse --extra-hmm's renaming in a results directory: every synthetic Knnnnn
-# id that --extra-hmm recorded gets substituted back to the original name it was
+# Reverse --add_hmms_to_kofamdb's renaming in a results directory: every synthetic Knnnnn
+# id that --add_hmms_to_kofamdb recorded gets substituted back to the original name it was
 # given, across every CSV/TSV/JSON/tblout/domtblout file under the directory.
 # Each file is backed up once as <name>.orig before the first edit, so re-running
 # this (or running it against a results directory it already touched) is safe.
 restore_hmm_names () {
     local results_dir="$1" dir="$2"
     local mapping="${dir}/EXTRA_HMMS.tsv"
-    [ -f "${mapping}" ] || die "--restore-names: no ${mapping} -- nothing was ever added to ${dir} with --extra-hmm"
+    [ -f "${mapping}" ] || die "--restore-names: no ${mapping} -- nothing was ever added to ${dir} with --add_hmms_to_kofamdb"
     [ -d "${results_dir}" ] || die "--restore-names: ${results_dir} does not exist"
 
     local targets
@@ -301,6 +301,12 @@ while [ $# -gt 0 ]; do
         --genomes) [ $# -ge 2 ] || die "--genomes needs a directory"; fetch_genomes "$2"; shift 2 ;;
         --busco)   [ $# -ge 3 ] || die "--busco needs a lineage and a directory"
                    fetch_busco "$2" "$3"; shift 3 ;;
+        --add_hmms_to_kofamdb)
+                   [ $# -ge 3 ] || die "--add_hmms_to_kofamdb needs a profile (or directory) and a KOfam directory"
+                   fetch_extra_hmm "$2" "$3"; shift 3 ;;
+        --restore-names)
+                   [ $# -ge 3 ] || die "--restore-names needs a results directory and a KOfam directory"
+                   restore_hmm_names "$2" "$3"; shift 3 ;;
         -h|--help) usage 0 ;;
         *)         die "unknown argument: $1" ;;
     esac
