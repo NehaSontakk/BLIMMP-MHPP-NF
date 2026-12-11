@@ -262,11 +262,29 @@ fetch_extra_hmm () {
         die "--add_hmms_to_kofamdb: ${src} is neither a file nor a directory"
     fi
 
+    # Some sources (Pfam's HMM-download API among others) serve gzip content
+    # without a .gz extension -- decompress transparently rather than failing
+    # on what looks like a corrupt file. content[i] is what gets read/renamed;
+    # files[i] (the original, possibly-still-gzipped path) is what gets
+    # recorded as the mapping's provenance, so that column stays meaningful
+    # after gz_work is cleaned up at the end of this function.
+    local gz_work; gz_work=$(mktemp -d)
+    local content=()
+    for f in "${files[@]}"; do
+        if gzip -t "${f}" 2>/dev/null; then
+            local decompressed="${gz_work}/$(basename "${f}").decompressed"
+            gunzip -c "${f}" > "${decompressed}" || die "${f} looks gzipped but could not be decompressed"
+            content+=("${decompressed}")
+        else
+            content+=("${f}")
+        fi
+    done
+
     # Every file is validated before any of them are renamed into the shared
     # KOfam directory, so one bad file later in the list can never leave an
     # orphan K99nnn.hmm behind from the good files processed before it.
-    for f in "${files[@]}"; do
-        validate_hmm_file "${f}"
+    for cf in "${content[@]}"; do
+        validate_hmm_file "${cf}"
     done
 
     local mapping="${dir}/EXTRA_HMMS.tsv"
@@ -283,16 +301,17 @@ fetch_extra_hmm () {
         next=$((next + 1))
     fi
 
-    for f in "${files[@]}"; do
+    for i in "${!files[@]}"; do
+        local f="${files[$i]}" cf="${content[$i]}"
         local orig_name
-        orig_name=$(grep -m1 '^NAME' "${f}" | awk '{print $2}')
+        orig_name=$(grep -m1 '^NAME' "${cf}" | awk '{print $2}')
         [ -n "${orig_name}" ] || orig_name=$(basename "${f}" .hmm)
 
         local synthetic_id="K${next}"
         local target="${dir}/${synthetic_id}.hmm"
         [ -e "${target}" ] && die "internal error: ${target} already exists, refusing to overwrite"
 
-        sed -E "s/^(NAME[[:space:]]+).*/\1${synthetic_id}/" "${f}" > "${target}" \
+        sed -E "s/^(NAME[[:space:]]+).*/\1${synthetic_id}/" "${cf}" > "${target}" \
             || die "could not write ${target}"
 
         printf '%s\t%s\t%s\t%s\n' "${synthetic_id}" "${orig_name}" \
@@ -300,6 +319,8 @@ fetch_extra_hmm () {
         say "add_hmms_to_kofamdb: added '${orig_name}' as ${synthetic_id} -> ${target}"
         next=$((next + 1))
     done
+
+    rm -rf "${gz_work}"
 
     say "add_hmms_to_kofamdb: mapping recorded in ${mapping}"
     say "  after a run, recover the original name(s) in your results with:"

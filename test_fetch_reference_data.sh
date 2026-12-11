@@ -85,6 +85,23 @@ else
                                             || bad "DNA-alphabet profile rejected" "wrong error: $(cat "${work}/err3")"
 fi
 
+gzip -k -c "${work}/valid.hmm" > "${work}/valid.hmm.gz" 2>/dev/null \
+    || gzip -c "${work}/valid.hmm" > "${work}/valid.hmm.gz"
+cp "${work}/valid.hmm.gz" "${work}/gzipped_no_ext.hmm"  # same gotcha as Pfam's download API: gzip content, no .gz extension
+kofam_gz="${work}/kofam_gz"; mkdir -p "${kofam_gz}"
+out_gz=$("${script}" --add_hmms_to_kofamdb "${work}/gzipped_no_ext.hmm" "${kofam_gz}" 2>&1)
+if [ -f "${kofam_gz}/K99002.hmm" ]; then
+    note "gzipped profile decompressed transparently" "ok"
+else
+    bad "gzipped profile decompressed transparently" "$out_gz"
+fi
+if grep -q 'gzipped_no_ext.hmm' "${kofam_gz}/EXTRA_HMMS.tsv" 2>/dev/null \
+   && ! grep -q 'decompressed' "${kofam_gz}/EXTRA_HMMS.tsv" 2>/dev/null; then
+    note "provenance records original (gzipped) path" "ok"
+else
+    bad "provenance records original (gzipped) path" "$(cat "${kofam_gz}/EXTRA_HMMS.tsv" 2>&1)"
+fi
+
 echo
 echo "reserved-id collision"
 kofam5="${work}/kofam5"; mkdir -p "${kofam5}"

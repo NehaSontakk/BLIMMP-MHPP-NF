@@ -23,6 +23,7 @@ Usage:
 
 import argparse
 import glob
+import gzip
 import os
 import re
 import sys
@@ -38,6 +39,18 @@ NAME_RE = re.compile(r'^NAME\s+(\S+)', re.MULTILINE)
 # a required field hmmsearch needs.
 REQUIRED_FIELDS = ('NAME', 'LENG', 'ALPH')
 STATS_RE = re.compile(r'^STATS LOCAL (MSV|VITERBI|FORWARD)\b', re.MULTILINE)
+
+
+def read_hmm_text(path):
+    """Read a .hmm file as text, transparently decompressing it first if it's
+    gzipped. Pfam's HMM-download API (and others) serve gzip content without
+    a .gz extension, so a plain open().read() would hit the gzip magic bytes
+    as an opaque UnicodeDecodeError instead of just working."""
+    with open(path, 'rb') as fh:
+        magic = fh.read(2)
+    opener = gzip.open if magic == b'\x1f\x8b' else open
+    with opener(path, 'rt') as fh:
+        return fh.read()
 
 
 def iter_hmm_records(text):
@@ -137,8 +150,10 @@ def main():
     # later in the list can never leave a partial extra_hmms_chunk.hmm behind.
     records_by_src = {}
     for src in sources:
-        with open(src) as fh:
-            text = fh.read()
+        try:
+            text = read_hmm_text(src)
+        except OSError as e:
+            sys.exit(f"error: could not read {src}: {e}")
         if not text.lstrip().startswith('HMMER3/'):
             sys.exit(f"error: {src} does not look like an HMMER3 profile (no HMMER3/ header)")
         try:

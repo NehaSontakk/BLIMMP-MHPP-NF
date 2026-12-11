@@ -12,6 +12,7 @@ expects.
 
 Usage: python3 bin/test_stage_extra_hmms.py
 """
+import gzip
 import os
 import re
 import shutil
@@ -143,6 +144,18 @@ class TestMainCLI(unittest.TestCase):
         self.assertEqual(rows[1].split('\t')[0], 'K99002')
         with open(out_hmm) as f:
             self.assertIn('NAME  K99002', f.read())
+
+    def test_gzipped_profile_is_decompressed_transparently(self):
+        # Pfam's HMM-download API (among others) serves gzip content without
+        # a .gz extension -- a real failure mode hit in practice, not a
+        # hypothetical one.
+        gzipped = os.path.join(self.tmpdir, 'gzipped.hmm')
+        with open(self.valid_hmm, 'rb') as src, gzip.open(gzipped, 'wb') as dst:
+            dst.write(src.read())
+        result, out_hmm, out_mapping = self._run(gzipped)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(out_mapping) as f:
+            self.assertIn('K99002', f.read())
 
     def test_corrupt_profile_rejected_with_nonzero_exit(self):
         corrupt = os.path.join(self.tmpdir, 'corrupt.hmm')
