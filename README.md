@@ -234,7 +234,10 @@ grep MHPP001 results/<sample>/<sample>_BLIMMP_substituted_module_probabilities.c
 **Plain Docker needs an extra bind mount for a directory-mode `--hmms`.** `GROUP_HMMS` receives a
 directory path as a raw string rather than as a staged Nextflow `path` input (staging ~28k
 individual symlinks isn't practical), so Docker never automatically sees it — unlike single
-staged files, which Nextflow auto-binds by resolving their symlink targets. Singularity's
+staged files, which Nextflow auto-binds by resolving their symlink targets. `STAGE_EXTRA_HMMS`
+(the process behind [`--add_hmms`](#adding-your-own-custom-hmm-profile)) takes `--hmms` the same
+way, for the same reason — it only scans that directory for ids already in use, never copies it —
+so it hits this identical gap and needs the same fix below. Singularity's
 `autoMounts` doesn't cover this either (see the "needs a bind of your own" note in
 [docs/hpc.md § BUSCO lineages, and why to download one first](docs/hpc.md#busco-lineages-and-why-to-download-one-first),
 which covers the same gap for `--busco_downloads`). On plain Docker Desktop, add a one-off config
