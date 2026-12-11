@@ -551,6 +551,7 @@ process RUN_BLIMMP {
     tag "${sample_id}"
     label 'process_medium'
     // Built from github.com/NehaSontakk/BLIMMP_MHPP (Dockerfile in that repo).
+    // Not yet published — build and push it before running this in anger.
     container 'ghcr.io/nehasontakk/blimmp_mhpp:26sep2026-mhpp2'
     publishDir path: { "${params.outdir}/${sample_id}" }, mode: 'copy'
 
