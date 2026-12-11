@@ -502,7 +502,7 @@ MERGE_RESULTS (genome_N) ──→ FILTER_HITS (genome_N) ──┘
 `RUN_BLIMMP` uses a custom container built from the [BLIMMP_MHPP repository](https://github.com/NehaSontakk/BLIMMP_MHPP) — the MHPP001 fork of BLIMMP, not the upstream [TravisWheelerLab/BLIMMP](https://github.com/TravisWheelerLab/BLIMMP):
 
 ```
-ghcr.io/nehasontakk/blimmp_mhpp:26sep2026-mhpp1
+ghcr.io/nehasontakk/blimmp_mhpp:26sep2026-mhpp2
 ```
 
 Unlike upstream BLIMMP, this fork is not pip-packaged: `blimmp_src/` is copied into the image at `/opt/blimmp/`, and `blimmp_container_wrapper.py` loads `BLIMMP_Version_26Sep2026.py` directly via `importlib` and wires up its `Paths()` relative to its own location. The `BLIMMP` command on `PATH` is a one-line shim that execs the wrapper. There is no pip distribution, so there's no `importlib.metadata` version to read — the Dockerfile stamps one into `/opt/blimmp/VERSION` at build time instead, which `RUN_BLIMMP` reads directly.

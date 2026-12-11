@@ -213,7 +213,7 @@ Four things have to match for that table to mean anything, and the first is the 
   in 2026, and a KO count from a different release tells you nothing about your cluster.
 - `--sigma 1.0` and no `--busco_lineage`. These are closed assemblies.
 - Masking left at its default, which is on. `--no_masking` changes module calls.
-- BLIMMP_MHPP `26sep2026-mhpp1` and HMMER 3.4, which is what the containers pin.
+- BLIMMP_MHPP `26sep2026-mhpp2` and HMMER 3.4, which is what the containers pin.
 
 Compare sorted, because chunk boundaries depend on `--max_concurrent` and row order differs
 legitimately between clusters:
