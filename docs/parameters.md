@@ -56,6 +56,7 @@ Where the sequences come from. Give exactly one of --input, --genomes or --prote
 | `--genomes` | path | none | Directory of nucleotide FASTA files (.fa, .fna, .fasta), or a glob pattern. Genes are called with pyrodigal. |
 | `--proteins` | path | none | Directory of protein FASTA files (.fa, .faa, .fasta), or a glob pattern. Skips pyrodigal. |
 | `--hmms` | path | none | A single concatenated .hmm file such as KOfam profiles.hmm, or a directory of individual .hmm files. |
+| `--add_hmms` | path | none | A custom .hmm profile, or a directory of them, to add to the search alongside --hmms. |
 | `--id_from_filename` | flag | `false` | Take sample IDs from file names rather than parent directory names. |
 
 ### Output
